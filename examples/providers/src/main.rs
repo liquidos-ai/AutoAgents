@@ -1,6 +1,7 @@
 //! This example demonstrates different Backends
 
 mod anthropic;
+mod atlascloud;
 mod groq;
 mod minimax;
 mod ollama;
@@ -18,6 +19,7 @@ pub enum Backend {
     OpenAIResponses,
     OpenRouter,
     Requesty,
+    AtlasCloud,
     Anthropic,
     Ollama,
     Groq,
@@ -55,6 +57,10 @@ async fn main() -> anyhow::Result<()> {
         Backend::Requesty => {
             println!("Using Requesty backend (requires REQUESTY_API_KEY)");
             requesty::run().await?;
+        }
+        Backend::AtlasCloud => {
+            println!("Using Atlas Cloud backend (requires ATLASCLOUD_API_KEY)");
+            atlascloud::run().await?;
         }
         Backend::Anthropic => {
             println!("Using Anthropic backend (requires ANTHROPIC_API_KEY)");

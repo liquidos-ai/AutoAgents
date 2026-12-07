@@ -39,6 +39,8 @@ pub enum LLMBackend {
     OpenRouter,
     /// Requesty API provider for various models
     Requesty,
+    /// Atlas Cloud API provider (OpenAI-compatible gateway)
+    AtlasCloud,
     /// MiniMax API provider
     MiniMax,
 }
@@ -85,6 +87,7 @@ impl std::str::FromStr for LLMBackend {
             "azure-openai" => Ok(LLMBackend::AzureOpenAI),
             "openrouter" => Ok(LLMBackend::OpenRouter),
             "requesty" => Ok(LLMBackend::Requesty),
+            "atlascloud" => Ok(LLMBackend::AtlasCloud),
             "minimax" => Ok(LLMBackend::MiniMax),
             _ => Err(LLMError::invalid_request(format!(
                 "Unknown LLM backend: {s}"
@@ -107,6 +110,7 @@ impl std::fmt::Display for LLMBackend {
             LLMBackend::AzureOpenAI => "azure-openai",
             LLMBackend::OpenRouter => "openrouter",
             LLMBackend::Requesty => "requesty",
+            LLMBackend::AtlasCloud => "atlascloud",
             LLMBackend::MiniMax => "minimax",
         };
         f.write_str(s)
