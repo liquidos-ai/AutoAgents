@@ -18,6 +18,9 @@ env:
   # CI pins the maturin executable for reproducible builds; pyproject.toml only
   # declares the supported build-backend range for isolated builds.
   MATURIN_VERSION: "1.13.3"
+  # Keep Wasmtime current enough for the WASI 0.2 interfaces (e.g.
+  # wasi:cli/exit@0.2.12) emitted by modern wasm32-wasip2 toolchains.
+  WASMTIME_VERSION: "v51.0.1"
   CARGO_INCREMENTAL: "0"
 
 jobs:
@@ -225,8 +228,8 @@ jobs:
         run: |
           rustup target add wasm32-wasip2
           cargo install wasm-component-ld --locked
-          curl -L https://github.com/bytecodealliance/wasmtime/releases/download/v36.0.2/wasmtime-v36.0.2-x86_64-linux.tar.xz | tar -xJ
-          echo "$PWD/wasmtime-v36.0.2-x86_64-linux" >> "$GITHUB_PATH"
+          curl -fsSL "https://github.com/bytecodealliance/wasmtime/releases/download/${{ env.WASMTIME_VERSION }}/wasmtime-${{ env.WASMTIME_VERSION }}-x86_64-linux.tar.xz" | tar -xJ
+          echo "$PWD/wasmtime-${{ env.WASMTIME_VERSION }}-x86_64-linux" >> "$GITHUB_PATH"
 
       - name: Run WASI provider smoke
         run: crates/autoagents-llm/examples/wasm_smoke/run.sh
@@ -291,7 +294,23 @@ jobs:
 
       - name: Build Workspace
         if: matrix.os == 'macos-latest'
-        run: cargo build --workspace --release
+        # Python bindings are built as extension modules through maturin in
+        # python-bindings-ci.yml; plain `cargo build --workspace` links them
+        # against host libpython without `extension-module` and also compiles
+        # non-macOS CUDA/Vulkan binding packages.
+        run: >-
+          cargo build --workspace --release
+          --exclude autoagents-py
+          --exclude autoagents-guardrails-py
+          --exclude autoagents-llamacpp-py
+          --exclude autoagents-llamacpp-py-core
+          --exclude autoagents-llamacpp-cuda-py
+          --exclude autoagents-llamacpp-metal-py
+          --exclude autoagents-llamacpp-vulkan-py
+          --exclude autoagents-mistral-rs-py
+          --exclude autoagents-mistral-rs-py-core
+          --exclude autoagents-mistral-rs-cuda-py
+          --exclude autoagents-mistral-rs-metal-py
 
       - name: Build supported crates (Windows)
         if: matrix.os == 'windows-latest'

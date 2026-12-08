@@ -157,16 +157,14 @@ impl LiteLLMEmbedding {
                         raw_response: String::default(),
                     }
                 })?;
-                if bytes.len() % 4 != 0 {
+                let (chunks, remainder) = bytes.as_chunks::<4>();
+                if !remainder.is_empty() {
                     return Err(LLMError::ResponseFormatError {
                         message: "Base64 embedding length is not a multiple of 4 bytes".to_string(),
                         raw_response: String::default(),
                     });
                 }
-                Ok(bytes
-                    .chunks_exact(4)
-                    .map(|chunk| f32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]))
-                    .collect())
+                Ok(chunks.iter().copied().map(f32::from_le_bytes).collect())
             }
         }
     }
@@ -685,5 +683,26 @@ mod tests {
             .chat(&[ChatMessage::user().content("hi").build()], None)
             .await;
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_litellm_embedding_into_vec_decodes_and_validates_base64() {
+        let packed: Vec<u8> = [0.5f32, -1.25f32, 3.0f32]
+            .iter()
+            .flat_map(|v| v.to_le_bytes())
+            .collect();
+        let decoded = LiteLLMEmbedding::Base64(BASE64.encode(&packed))
+            .into_vec()
+            .unwrap();
+        assert_eq!(decoded, vec![0.5, -1.25, 3.0]);
+
+        let unaligned = LiteLLMEmbedding::Base64(BASE64.encode([1u8, 2, 3])).into_vec();
+        assert!(matches!(
+            unaligned,
+            Err(LLMError::ResponseFormatError { .. })
+        ));
+
+        let invalid = LiteLLMEmbedding::Base64("not valid base64!!!".to_string()).into_vec();
+        assert!(matches!(invalid, Err(LLMError::ResponseFormatError { .. })));
     }
 }
