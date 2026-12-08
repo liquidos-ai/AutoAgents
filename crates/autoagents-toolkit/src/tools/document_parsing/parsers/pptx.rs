@@ -14,12 +14,15 @@ pub fn parse_pptx(bytes: &[u8]) -> Result<ParsedDocument, ParseError> {
         let mut file = archive
             .by_index(i)
             .map_err(|e| ParseError::Format(format!("ZIP entry error: {}", e)))?;
-        let name = file.name().to_string();
+        let name = file
+            .name()
+            .map_err(|e| ParseError::Format(format!("Invalid ZIP entry name: {}", e)))?
+            .into_owned();
 
         if name.starts_with("ppt/slides/slide") && name.ends_with(".xml") {
             let mut xml_content = String::default();
             file.read_to_string(&mut xml_content)?;
-            let text = extract_ooxml_text(&xml_content, b"a:t");
+            let text = extract_ooxml_text(&xml_content, "a:t");
             slides.push((slides.len() + 1, text));
         }
     }
@@ -40,7 +43,7 @@ pub fn parse_pptx(bytes: &[u8]) -> Result<ParsedDocument, ParseError> {
     })
 }
 
-fn extract_ooxml_text(xml: &str, tag: &[u8]) -> String {
+fn extract_ooxml_text(xml: &str, tag: &str) -> String {
     let mut reader = quick_xml::Reader::from_str(xml);
     let mut in_target = false;
     let mut parts = Vec::new();
@@ -52,9 +55,7 @@ fn extract_ooxml_text(xml: &str, tag: &[u8]) -> String {
                 in_target = true;
             }
             Ok(quick_xml::events::Event::Text(ref e)) if in_target => {
-                if let Ok(decoded) = e.decode()
-                    && let Ok(unescaped) = quick_xml::escape::unescape(&decoded)
-                {
+                if let Ok(unescaped) = quick_xml::escape::unescape(e.as_ref()) {
                     parts.push(unescaped.to_string());
                 }
             }
