@@ -34,18 +34,55 @@ fn fixture_dir(name: &str) -> PathBuf {
         .join(name)
 }
 
-fn target_dir(name: &str) -> PathBuf {
+fn shared_target_dir() -> PathBuf {
     std::env::var_os("CARGO_TARGET_TMPDIR")
         .map_or_else(
             || Path::new(env!("CARGO_MANIFEST_DIR")).join("target"),
             PathBuf::from,
         )
         .join("compile-fixtures")
-        .join(name)
+}
+
+fn workspace_lockfile() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .join("Cargo.lock")
+}
+
+fn seed_fixture_lockfile(fixture_dir: &Path) {
+    let workspace_lock = workspace_lockfile();
+    if !workspace_lock.is_file() {
+        return;
+    }
+
+    let fixture_lock = fixture_dir.join("Cargo.lock");
+    let workspace_mtime = std::fs::metadata(&workspace_lock)
+        .and_then(|meta| meta.modified())
+        .ok();
+    let fixture_mtime = std::fs::metadata(&fixture_lock)
+        .and_then(|meta| meta.modified())
+        .ok();
+
+    let needs_seed = match (workspace_mtime, fixture_mtime) {
+        (Some(ws), Some(fx)) => fx < ws,
+        (_, None) => true,
+        _ => false,
+    };
+
+    if needs_seed {
+        std::fs::copy(&workspace_lock, &fixture_lock).unwrap_or_else(|err| {
+            panic!(
+                "failed to seed `{}` from `{}`: {err}",
+                fixture_lock.display(),
+                workspace_lock.display()
+            )
+        });
+    }
 }
 
 fn cargo_fixture(fixture: &CompileFixture) -> (bool, String) {
     let fixture_dir = fixture_dir(fixture.name);
+    seed_fixture_lockfile(&fixture_dir);
     let manifest = fixture_dir.join("Cargo.toml");
     let output = Command::new(env!("CARGO"))
         .current_dir(&fixture_dir)
@@ -53,7 +90,7 @@ fn cargo_fixture(fixture: &CompileFixture) -> (bool, String) {
         .arg("--manifest-path")
         .arg(&manifest)
         .arg("--target-dir")
-        .arg(target_dir(fixture.name))
+        .arg(shared_target_dir())
         .output()
         .unwrap_or_else(|err| {
             panic!(

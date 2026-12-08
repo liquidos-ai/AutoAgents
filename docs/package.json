@@ -10,8 +10,8 @@
     "clear": "docusaurus clear"
   },
   "dependencies": {
-    "@docusaurus/core": "^3.10.1",
-    "@docusaurus/preset-classic": "^3.10.1",
+    "@docusaurus/core": "^3.10.2",
+    "@docusaurus/preset-classic": "^3.10.2",
     "@mdx-js/react": "^3.1.1",
     "clsx": "^2.1.1",
     "prism-react-renderer": "^2.4.1",
@@ -19,23 +19,15 @@
     "react-dom": "^18.3.1"
   },
   "devDependencies": {
-    "@docusaurus/module-type-aliases": "^3.10.1",
-    "@docusaurus/types": "^3.10.1",
+    "@docusaurus/module-type-aliases": "^3.10.2",
+    "@docusaurus/types": "^3.10.2",
     "typescript": "^5.9.2"
   },
   "overrides": {
-    "serialize-javascript": "7.0.5",
-    "uuid": "11.1.1",
-    "body-parser@1": "1.20.6",
-    "brace-expansion@1": "1.1.18",
-    "fast-uri@3": "3.1.6",
-    "js-yaml@3": "3.15.1",
-    "js-yaml@4": "4.3.1",
-    "nanoid@3": "3.3.18",
-    "postcss@8": "8.5.26",
-    "shell-quote": "1.10.0",
-    "svgo@3": "3.3.5",
-    "websocket-driver": "0.7.5",
+    "serialize-javascript": "^7.1.5",
+    "tinypool": "^2.2.0",
+    "uuid": "^11.1.1",
+    "websocket-driver": "^0.8.3",
     "image-size": "npm:image-size-next@2.1.1"
   },
   "overridesNote": {

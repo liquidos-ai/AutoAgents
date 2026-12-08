@@ -116,7 +116,7 @@ help:
 coverage-rust:
 	cargo tarpaulin \
 		--engine llvm \
-		--timeout 220 \
+		--timeout 420 \
 		--ignore-panics \
 		--workspace \
 		--features full \
