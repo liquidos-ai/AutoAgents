@@ -33,20 +33,18 @@ fn extract_docx_text(xml: &str) -> Result<String, ParseError> {
 
     loop {
         match reader.read_event_into(&mut buf) {
-            Ok(quick_xml::events::Event::Start(ref e)) if e.name().as_ref() == b"w:t" => {
+            Ok(quick_xml::events::Event::Start(ref e)) if e.name().as_ref() == "w:t" => {
                 in_text = true;
             }
             Ok(quick_xml::events::Event::Text(ref e)) if in_text => {
-                if let Ok(decoded) = e.decode()
-                    && let Ok(unescaped) = quick_xml::escape::unescape(&decoded)
-                {
+                if let Ok(unescaped) = quick_xml::escape::unescape(e.as_ref()) {
                     parts.push(unescaped.to_string());
                 }
             }
-            Ok(quick_xml::events::Event::End(ref e)) if e.name().as_ref() == b"w:t" => {
+            Ok(quick_xml::events::Event::End(ref e)) if e.name().as_ref() == "w:t" => {
                 in_text = false;
             }
-            Ok(quick_xml::events::Event::End(ref e)) if e.name().as_ref() == b"w:p" => {
+            Ok(quick_xml::events::Event::End(ref e)) if e.name().as_ref() == "w:p" => {
                 parts.push("\n".to_string());
             }
             Ok(quick_xml::events::Event::Eof) => break,

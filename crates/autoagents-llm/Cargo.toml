@@ -23,6 +23,7 @@ full = [
     "azure_openai",
     "openrouter",
     "requesty",
+    "litellm",
     "atlascloud",
     "minimax",
     "optim",
@@ -38,6 +39,7 @@ groq = []
 azure_openai = []
 openrouter = []
 requesty = []
+litellm = []
 atlascloud = []
 minimax = []
 optim = []

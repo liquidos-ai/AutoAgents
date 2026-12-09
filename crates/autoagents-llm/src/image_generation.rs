@@ -32,12 +32,26 @@ pub struct ImageGenerationRequest {
 /// When both `body` and `metadata` are JSON objects, metadata keys are merged into
 /// the request body. Nested objects are merged recursively so provider defaults,
 /// such as generation config fields, are preserved.
+#[cfg(any(
+    test,
+    all(
+        not(target_arch = "wasm32"),
+        any(feature = "google", feature = "litellm", feature = "openrouter")
+    )
+))]
 pub(crate) fn merge_metadata(body: &mut Value, metadata: Option<&Value>) {
     if let Some(Value::Object(extra)) = metadata {
         merge_json_objects(body, extra);
     }
 }
 
+#[cfg(any(
+    test,
+    all(
+        not(target_arch = "wasm32"),
+        any(feature = "google", feature = "litellm", feature = "openrouter")
+    )
+))]
 fn merge_json_objects(body: &mut Value, extra: &serde_json::Map<String, Value>) {
     let Some(body_obj) = body.as_object_mut() else {
         return;

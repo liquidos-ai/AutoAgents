@@ -39,6 +39,7 @@ use serde::{Deserialize, Serialize};
         feature = "azure_openai",
         feature = "openrouter",
         feature = "requesty",
+        feature = "litellm",
         feature = "atlascloud",
         feature = "minimax"
     )
@@ -67,6 +68,7 @@ compile_error!(
         feature = "azure_openai",
         feature = "openrouter",
         feature = "requesty",
+        feature = "litellm",
         feature = "atlascloud",
         feature = "minimax"
     )
@@ -107,6 +109,7 @@ Rebuild with `--features openai,wasi-http`."
         feature = "azure_openai",
         feature = "openrouter",
         feature = "requesty",
+        feature = "litellm",
         feature = "atlascloud",
         feature = "minimax"
     )
