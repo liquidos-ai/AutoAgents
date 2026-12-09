@@ -39,6 +39,8 @@ pub enum LLMBackend {
     OpenRouter,
     /// Requesty API provider for various models
     Requesty,
+    /// LiteLLM proxy (AI gateway) for 100+ providers
+    LiteLLM,
     /// Opper API provider for various models
     Opper,
     /// MiniMax API provider
@@ -87,6 +89,7 @@ impl std::str::FromStr for LLMBackend {
             "azure-openai" => Ok(LLMBackend::AzureOpenAI),
             "openrouter" => Ok(LLMBackend::OpenRouter),
             "requesty" => Ok(LLMBackend::Requesty),
+            "litellm" => Ok(LLMBackend::LiteLLM),
             "opper" => Ok(LLMBackend::Opper),
             "minimax" => Ok(LLMBackend::MiniMax),
             _ => Err(LLMError::invalid_request(format!(
@@ -110,6 +113,7 @@ impl std::fmt::Display for LLMBackend {
             LLMBackend::AzureOpenAI => "azure-openai",
             LLMBackend::OpenRouter => "openrouter",
             LLMBackend::Requesty => "requesty",
+            LLMBackend::LiteLLM => "litellm",
             LLMBackend::Opper => "opper",
             LLMBackend::MiniMax => "minimax",
         };

@@ -8,8 +8,8 @@ use autoagents::core::tool::ToolT;
 use http::{HeaderName, HeaderValue};
 use rmcp::{
     model::{
-        ClientInfo, PaginatedRequestParams, Prompt, Resource, ResourceTemplate, ServerCapabilities,
-        Tool,
+        ClientConfig, PaginatedRequestParams, Prompt, Resource, ResourceTemplate,
+        ServerCapabilities, Tool,
     },
     service::{RoleClient, RunningService, ServiceExt},
     transport::{
@@ -133,7 +133,7 @@ impl McpProcessPolicy {
 #[derive(Debug)]
 pub struct McpServerConnection {
     pub name: String,
-    pub service: Arc<RunningService<RoleClient, ClientInfo>>,
+    pub service: Arc<RunningService<RoleClient, ClientConfig>>,
     pub timeout: Duration,
     pub instructions: Option<String>,
     pub capabilities: ServerCapabilities,
@@ -397,7 +397,7 @@ impl McpToolsManager {
         server_config: &McpServerConfig,
         local: &McpLocalServerConfig,
         timeout: Duration,
-    ) -> Result<Arc<RunningService<RoleClient, ClientInfo>>, McpError> {
+    ) -> Result<Arc<RunningService<RoleClient, ClientConfig>>, McpError> {
         let resolved = self.resolve_local_command(&server_config.name, local)?;
         self.process_policy
             .approve(&server_config.name, &resolved)?;
@@ -411,10 +411,10 @@ impl McpToolsManager {
 
         let transport = TokioChildProcess::new(command.configure(|_| {}))
             .map_err(|error| McpError::TransportError(error.to_string()))?;
-        let client_info = ClientInfo::default();
+        let client_config = ClientConfig::default();
 
         let service = timeout_result(&server_config.name, "connect", timeout, async move {
-            client_info.serve(transport).await.map_err(|error| {
+            client_config.serve(transport).await.map_err(|error| {
                 McpError::ConnectionFailed(format!(
                     "Failed to connect to local MCP server: {error:?}"
                 ))
@@ -430,15 +430,15 @@ impl McpToolsManager {
         server_config: &McpServerConfig,
         remote: &McpRemoteServerConfig,
         timeout: Duration,
-    ) -> Result<Arc<RunningService<RoleClient, ClientInfo>>, McpError> {
+    ) -> Result<Arc<RunningService<RoleClient, ClientConfig>>, McpError> {
         let headers = parse_headers(&server_config.name, &remote.headers)?;
         let transport_config = StreamableHttpClientTransportConfig::with_uri(remote.url.clone())
             .custom_headers(headers);
         let transport = StreamableHttpClientTransport::from_config(transport_config);
-        let client_info = ClientInfo::default();
+        let client_config = ClientConfig::default();
 
         let service = timeout_result(&server_config.name, "connect", timeout, async move {
-            client_info.serve(transport).await.map_err(|error| {
+            client_config.serve(transport).await.map_err(|error| {
                 McpError::ConnectionFailed(format!(
                     "Failed to connect to remote MCP server: {error:?}"
                 ))
@@ -686,10 +686,7 @@ impl McpToolsManager {
             )
             .await?;
             for resource in resources {
-                result.insert(
-                    format!("{}:{}", connection.name, resource.raw.uri),
-                    resource,
-                );
+                result.insert(format!("{}:{}", connection.name, resource.uri), resource);
             }
         }
         Ok(result)
@@ -718,7 +715,7 @@ impl McpToolsManager {
             .await?;
             for template in templates {
                 result.insert(
-                    format!("{}:{}", connection.name, template.raw.uri_template),
+                    format!("{}:{}", connection.name, template.uri_template),
                     template,
                 );
             }
@@ -782,7 +779,7 @@ where
 }
 
 async fn list_all_tools(
-    service: Arc<RunningService<RoleClient, ClientInfo>>,
+    service: Arc<RunningService<RoleClient, ClientConfig>>,
 ) -> Result<Vec<Tool>, McpError> {
     let mut tools = Vec::new();
     let mut cursor = None;
@@ -814,7 +811,7 @@ async fn list_all_tools(
 }
 
 async fn list_all_prompts(
-    service: Arc<RunningService<RoleClient, ClientInfo>>,
+    service: Arc<RunningService<RoleClient, ClientConfig>>,
 ) -> Result<Vec<Prompt>, McpError> {
     let mut prompts = Vec::new();
     let mut cursor = None;
@@ -848,7 +845,7 @@ async fn list_all_prompts(
 }
 
 async fn list_all_resources(
-    service: Arc<RunningService<RoleClient, ClientInfo>>,
+    service: Arc<RunningService<RoleClient, ClientConfig>>,
 ) -> Result<Vec<Resource>, McpError> {
     let mut resources = Vec::new();
     let mut cursor = None;
@@ -882,7 +879,7 @@ async fn list_all_resources(
 }
 
 async fn list_all_resource_templates(
-    service: Arc<RunningService<RoleClient, ClientInfo>>,
+    service: Arc<RunningService<RoleClient, ClientConfig>>,
 ) -> Result<Vec<ResourceTemplate>, McpError> {
     let mut templates = Vec::new();
     let mut cursor = None;

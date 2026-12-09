@@ -3,7 +3,7 @@ use autoagents::{
     core::tool::{ToolCallError, ToolRuntime, ToolT},
 };
 use rmcp::{
-    model::{CallToolRequestParams, CallToolResult, ClientInfo, Tool as McpTool},
+    model::{CallToolRequestParams, CallToolResult, ClientConfig, Tool as McpTool},
     service::{RoleClient, RunningService},
 };
 use serde_json::{Value, json};
@@ -20,7 +20,7 @@ pub struct McpToolAdapter {
     mcp_name: String,
     description: String,
     args_schema: Value,
-    service: Arc<RunningService<RoleClient, ClientInfo>>,
+    service: Arc<RunningService<RoleClient, ClientConfig>>,
     timeout: Duration,
 }
 
@@ -29,7 +29,7 @@ impl McpToolAdapter {
     pub fn new(
         server_name: &str,
         tool: McpTool,
-        service: Arc<RunningService<RoleClient, ClientInfo>>,
+        service: Arc<RunningService<RoleClient, ClientConfig>>,
         timeout: Duration,
     ) -> Self {
         let mcp_name = tool.name.to_string();
@@ -131,7 +131,7 @@ fn convert_mcp_result(result: CallToolResult) -> Result<Value, ToolCallError> {
             .and_then(|c| {
                 // Try to extract text from content
                 // Since the content structure may vary, we'll be flexible
-                match serde_json::to_value(&c.raw) {
+                match serde_json::to_value(c) {
                     Ok(val) => {
                         // Try to extract text field from the serialized content
                         val.get("text")
@@ -156,7 +156,7 @@ fn convert_mcp_result(result: CallToolResult) -> Result<Value, ToolCallError> {
         let mut contents = Vec::new();
         for content in &result.content {
             // Serialize the raw content to JSON for flexible handling
-            match serde_json::to_value(&content.raw) {
+            match serde_json::to_value(content) {
                 Ok(content_json) => {
                     contents.push(content_json);
                 }
@@ -222,7 +222,7 @@ impl ToolRuntime for McpToolWrapper {
 mod tests {
     use super::*;
     use autoagents::core::tool::{ToolCallError, ToolRuntime, ToolT};
-    use rmcp::model::{CallToolResult, Content};
+    use rmcp::model::{CallToolResult, ContentBlock};
     use serde_json::json;
 
     #[derive(Debug)]
@@ -262,7 +262,7 @@ mod tests {
 
     #[test]
     fn test_convert_mcp_result_success() {
-        let result = CallToolResult::success(vec![Content::text("ok".to_string())]);
+        let result = CallToolResult::success(vec![ContentBlock::text("ok".to_string())]);
         let value = convert_mcp_result(result).unwrap();
         assert!(matches!(value["success"].as_bool(), Some(true)));
         assert!(value["content"].is_array());
@@ -270,7 +270,7 @@ mod tests {
 
     #[test]
     fn test_convert_mcp_result_error() {
-        let result = CallToolResult::error(vec![Content::text("failed".to_string())]);
+        let result = CallToolResult::error(vec![ContentBlock::text("failed".to_string())]);
         let err = convert_mcp_result(result).unwrap_err();
         assert!(err.to_string().contains("MCP tool error"));
     }
