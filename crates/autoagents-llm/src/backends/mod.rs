@@ -52,6 +52,8 @@ pub mod requesty;
 
 #[cfg(all(feature = "litellm", not(target_arch = "wasm32")))]
 pub mod litellm;
+#[cfg(all(feature = "opper", not(target_arch = "wasm32")))]
+pub mod opper;
 
 #[cfg(all(feature = "minimax", not(target_arch = "wasm32")))]
 pub mod minimax;
