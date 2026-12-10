@@ -17,9 +17,11 @@ struct ChatAgentOutput {
 
 impl From<BasicAgentOutput> for ChatAgentOutput {
     fn from(output: BasicAgentOutput) -> Self {
-        ChatAgentOutput {
-            response: output.response,
-        }
+        // The agent asks the model for JSON matching `ChatAgentOutput`; fall back
+        // to the raw text when the model answers in plain prose instead.
+        output.parse_or_map(|raw| ChatAgentOutput {
+            response: raw.to_string(),
+        })
     }
 }
 
@@ -70,5 +72,14 @@ mod tests {
             done: true,
         });
         assert_eq!(output.response, "hello");
+    }
+
+    #[test]
+    fn atlascloud_output_parses_structured_json_reply() {
+        let output = ChatAgentOutput::from(BasicAgentOutput {
+            response: r#"{"response":"30"}"#.to_string(),
+            done: true,
+        });
+        assert_eq!(output.response, "30");
     }
 }
