@@ -24,6 +24,7 @@ full = [
     "openrouter",
     "requesty",
     "litellm",
+    "atlascloud",
     "minimax",
     "optim",
 ]
@@ -39,6 +40,7 @@ azure_openai = []
 openrouter = []
 requesty = []
 litellm = []
+atlascloud = []
 minimax = []
 optim = []
 # WASI Preview2 (`wasm32-wasip2`) HTTP transport for the OpenAI Responses

@@ -412,6 +412,16 @@ fn build_provider(b: &PyLLMBuilder) -> PyResult<Arc<dyn LLMProvider>> {
                 .map_err(|e| PyValueError::new_err(e.to_string()))
         }
 
+        "atlascloud" => {
+            use autoagents_llm::backends::atlascloud::AtlasCloud;
+            use autoagents_llm::builder::LLMBuilder;
+            let builder = apply_common_builder_fields(LLMBuilder::<AtlasCloud>::new(), b);
+            builder
+                .build()
+                .map(|p| p as Arc<dyn LLMProvider>)
+                .map_err(|e| PyValueError::new_err(e.to_string()))
+        }
+
         "azure_openai" => {
             use autoagents_llm::backends::azure_openai::AzureOpenAI;
             use autoagents_llm::builder::LLMBuilder;
@@ -445,7 +455,7 @@ fn build_provider(b: &PyLLMBuilder) -> PyResult<Arc<dyn LLMProvider>> {
         name => Err(PyRuntimeError::new_err(format!(
             "Unknown LLM backend: '{name}'. Supported backends: \
                  openai, anthropic, ollama, deepseek, google, groq, xai, \
-                 openrouter, requesty, litellm, azure_openai, phind, minimax"
+                 openrouter, requesty, litellm, atlascloud, azure_openai, phind, minimax"
         ))),
     }
 }

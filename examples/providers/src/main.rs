@@ -1,6 +1,7 @@
 //! This example demonstrates different Backends
 
 mod anthropic;
+mod atlascloud;
 mod groq;
 mod litellm;
 mod minimax;
@@ -21,6 +22,7 @@ pub enum Backend {
     Requesty,
     #[value(name = "litellm")]
     LiteLLM,
+    AtlasCloud,
     Anthropic,
     Ollama,
     Groq,
@@ -62,6 +64,10 @@ async fn main() -> anyhow::Result<()> {
         Backend::LiteLLM => {
             println!("Using LiteLLM backend (requires a running LiteLLM proxy)");
             litellm::run().await?;
+        }
+        Backend::AtlasCloud => {
+            println!("Using Atlas Cloud backend (requires ATLASCLOUD_API_KEY)");
+            atlascloud::run().await?;
         }
         Backend::Anthropic => {
             println!("Using Anthropic backend (requires ANTHROPIC_API_KEY)");
