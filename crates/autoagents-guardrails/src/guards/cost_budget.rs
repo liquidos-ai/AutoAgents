@@ -256,7 +256,8 @@ impl BudgetGuard {
     }
 
     fn price(&self, input_tokens: u64, output_tokens: u64) -> f64 {
-        self.budget.price_table()
+        self.budget
+            .price_table()
             .get(&self.model)
             .map_or(0.0, |p| p.cost(input_tokens, output_tokens))
     }
@@ -1048,9 +1049,17 @@ mod tests {
     #[test]
     fn configured_prices_are_used_in_the_guard_and_child() {
         let table = llm_budget::PriceTable::new().with_price(llm_budget::ModelPrice::new(
-            "custom-model", "custom-provider", 2.0, 4.0,
+            "custom-model",
+            "custom-provider",
+            2.0,
+            4.0,
         ));
-        let budget = Arc::new(AgentBudget::builder("parent", 1.0).price_table(table).build().unwrap());
+        let budget = Arc::new(
+            AgentBudget::builder("parent", 1.0)
+                .price_table(table)
+                .build()
+                .unwrap(),
+        );
         let guard = BudgetGuard::new(budget, "custom-model").unwrap();
         assert!((guard.price(1_000, 500) - 0.004).abs() < 1e-12);
         let child = guard.sub_agent("child", Limit::Usd(0.5)).unwrap();
