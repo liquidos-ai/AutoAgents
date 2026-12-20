@@ -6,7 +6,7 @@
 //! and reserves that amount against the budget — a request that does not fit
 //! is rejected before the provider ever sees it. When the response comes back,
 //! the reservation is settled at the real usage the provider reported, priced
-//! from `llm-budget`'s built-in table of 232 models. Streams settle when they
+//! from the budget's configured price table. Streams settle when they
 //! finish, from the final usage chunk; when a backend reports no usage, the
 //! call is charged from the prompt estimate plus the length of the answer.
 //!
@@ -78,7 +78,7 @@ use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 use autoagents_llm::chat::Usage;
-use llm_budget::{AgentBudget, Limit, PriceTable, Reservation, ScopeGuard};
+use llm_budget::{AgentBudget, Limit, Reservation, ScopeGuard};
 
 use crate::{
     guard::{
@@ -169,12 +169,15 @@ impl BudgetGuard {
     /// A guard pricing every call as `model` against `budget`'s USD cap.
     ///
     /// # Errors
-    /// [`GuardError`] when `model` is not in the built-in price table.
+    /// [`GuardError`] when `model` is not in the budget's price table. For a
+    /// new or privately-priced model, configure `AgentBudgetBuilder::price_table`
+    /// with the provider's input and output rates. Rates from the optional
+    /// live llm-prices catalog can be supplied through the same builder.
     pub fn new(budget: Arc<AgentBudget>, model: impl Into<String>) -> Result<Self, GuardError> {
         let model = model.into();
-        if PriceTable::builtin().get(&model).is_none() {
+        if budget.price_table().get(&model).is_none() {
             return Err(GuardError::new(format!(
-                "budget guard: unknown model for pricing: {model}"
+                "budget guard: unknown model for pricing: {model}. The call cannot be safely admitted against a USD cap without a known rate. Update the llm-prices dependency (cargo update -p llm-prices) or supply verified rates via AgentBudgetBuilder::price_table. For billed API models, the optional hourly live catalog can supply current rates: https://prices.tensorust.com/checkout?plan=pro&channel=sdk-downstream-autoagents&context=price-freshness"
             )));
         }
         Ok(Self {
@@ -253,7 +256,8 @@ impl BudgetGuard {
     }
 
     fn price(&self, input_tokens: u64, output_tokens: u64) -> f64 {
-        PriceTable::builtin()
+        self.budget
+            .price_table()
             .get(&self.model)
             .map_or(0.0, |p| p.cost(input_tokens, output_tokens))
     }
@@ -1037,7 +1041,29 @@ mod tests {
     #[test]
     fn unknown_model_is_rejected() {
         let b = budget(1.0);
-        assert!(BudgetGuard::new(b, "not-a-model").is_err());
+        let error = BudgetGuard::new(b, "not-a-model").unwrap_err().to_string();
+        assert!(error.contains("not-a-model"));
+        assert!(error.contains("cargo update -p llm-prices"));
+    }
+
+    #[test]
+    fn configured_prices_are_used_in_the_guard_and_child() {
+        let table = llm_budget::PriceTable::new().with_price(llm_budget::ModelPrice::new(
+            "custom-model",
+            "custom-provider",
+            2.0,
+            4.0,
+        ));
+        let budget = Arc::new(
+            AgentBudget::builder("parent", 1.0)
+                .price_table(table)
+                .build()
+                .unwrap(),
+        );
+        let guard = BudgetGuard::new(budget, "custom-model").unwrap();
+        assert!((guard.price(1_000, 500) - 0.004).abs() < 1e-12);
+        let child = guard.sub_agent("child", Limit::Usd(0.5)).unwrap();
+        assert!((child.price(1_000, 500) - 0.004).abs() < 1e-12);
     }
 
     #[tokio::test]
