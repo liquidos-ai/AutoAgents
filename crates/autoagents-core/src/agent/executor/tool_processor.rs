@@ -104,6 +104,13 @@ impl ToolProcessor {
         )
         .await;
 
+        // Models emit "" for zero-argument tools; treat it as an empty object
+        let tool_args = if tool_args.trim().is_empty() {
+            "{}".to_string()
+        } else {
+            tool_args
+        };
+
         // Find and execute the tool
         let result = match tools.iter().find(|t| t.name() == tool_name) {
             Some(tool) => Self::execute_tool(tool.as_ref(), &tool_name, &tool_args).await,
@@ -370,6 +377,29 @@ mod tests {
         let result = ToolProcessor::process_single_tool_call(&tools, &call, ctx, &None).await;
         assert!(!result.success);
         assert!(result.result.to_string().contains("parse arguments"));
+    }
+
+    // Models emit "" (or whitespace) as the arguments of a zero-argument tool call
+    #[tokio::test]
+    async fn test_process_single_tool_call_empty_args_runs_tool() {
+        let tools: Vec<Box<dyn ToolT>> = vec![
+            Box::new(MockTool::new("tool_a")),
+            Box::new(MockTool::failing("fail_tool")),
+        ];
+        // The result records {} on every path, not only when the tool succeeds
+        for (name, success) in [("tool_a", true), ("fail_tool", false), ("missing", false)] {
+            for args in ["", "  \n"] {
+                let call = make_tool_call("1", name, args);
+                let ctx = ToolCallContext::new(
+                    autoagents_protocol::SubmissionId::new_v4(),
+                    autoagents_protocol::ActorID::new_v4(),
+                );
+                let result =
+                    ToolProcessor::process_single_tool_call(&tools, &call, ctx, &None).await;
+                assert_eq!(result.success, success, "{name} {args:?}");
+                assert_eq!(result.arguments, json!({}), "{name} {args:?}");
+            }
+        }
     }
 
     #[test]
