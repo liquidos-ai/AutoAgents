@@ -61,7 +61,9 @@ impl MemoryHelper {
             let messages = [
                 ChatMessage {
                     role: ChatRole::Assistant,
-                    message_type: MessageType::ToolUse(tool_calls.to_vec()),
+                    message_type: MessageType::ToolUse(ToolProcessor::create_history_tool_calls(
+                        tool_calls,
+                    )),
                     content: response_text.to_string(),
                     reasoning_content: reasoning_content
                         .filter(|content| !content.is_empty())
@@ -313,6 +315,29 @@ mod tests {
             Some("inspect the workspace")
         );
         assert!(stored[1].reasoning_content.is_none());
+    }
+
+    #[tokio::test]
+    async fn test_store_tool_interaction_replaces_malformed_arguments() {
+        let mem = make_memory();
+        let calls = vec![autoagents_llm::ToolCall {
+            id: "t1".to_string(),
+            call_type: "function".to_string(),
+            function: autoagents_llm::FunctionCall {
+                name: "tool".to_string(),
+                arguments: r#"{"content":"unterminated"#.to_string(),
+            },
+        }];
+        MemoryHelper::store_tool_interaction(&Some(mem.clone()), &calls, &[], "text")
+            .await
+            .unwrap();
+        let stored = mem.lock().await.recall("", None).await.unwrap();
+        let MessageType::ToolUse(stored_calls) = &stored[0].message_type else {
+            panic!("expected ToolUse");
+        };
+        assert!(
+            serde_json::from_str::<serde_json::Value>(&stored_calls[0].function.arguments).is_ok()
+        );
     }
 
     #[tokio::test]

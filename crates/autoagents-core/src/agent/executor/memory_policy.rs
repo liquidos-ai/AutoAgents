@@ -513,7 +513,9 @@ impl MemoryAdapter {
         let messages = [
             ChatMessage {
                 role: ChatRole::Assistant,
-                message_type: MessageType::ToolUse(tool_calls.to_vec()),
+                message_type: MessageType::ToolUse(ToolProcessor::create_history_tool_calls(
+                    tool_calls,
+                )),
                 content: response_text.to_string(),
                 reasoning_content: reasoning_content
                     .filter(|content| !content.is_empty())

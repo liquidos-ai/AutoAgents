@@ -218,6 +218,30 @@ impl ToolProcessor {
             .collect()
     }
 
+    /// Copy tool calls for memory storage, replacing arguments that are not valid JSON.
+    ///
+    /// Providers reparse historical arguments, so storing malformed ones makes every
+    /// later request fail. The original text is kept under `raw` for the model to correct.
+    pub(crate) fn create_history_tool_calls(tool_calls: &[ToolCall]) -> Vec<ToolCall> {
+        tool_calls
+            .iter()
+            .cloned()
+            .map(|mut call| {
+                let arguments = &mut call.function.arguments;
+                if arguments.trim().is_empty() {
+                    *arguments = "{}".to_string();
+                } else if serde_json::from_str::<Value>(arguments).is_err() {
+                    *arguments = serde_json::json!({
+                        "_error": "invalid_tool_arguments",
+                        "raw": arguments.as_str(),
+                    })
+                    .to_string();
+                }
+                call
+            })
+            .collect()
+    }
+
     /// Extract content from tool result
     fn extract_result_content(result: &ToolCallResult) -> String {
         if result.success {
@@ -385,6 +409,29 @@ mod tests {
         assert_eq!(result_calls.len(), 1);
         assert_eq!(result_calls[0].id, "c1");
         assert_eq!(result_calls[0].function.arguments, "done");
+    }
+
+    #[test]
+    fn test_create_history_tool_calls_replaces_only_malformed_arguments() {
+        let history = |args: &str| {
+            let call = make_tool_call("c1", "tool_a", args);
+            let stored = ToolProcessor::create_history_tool_calls(std::slice::from_ref(&call));
+            assert_eq!((&stored[0].id, stored.len()), (&call.id, 1));
+            assert_eq!(stored[0].function.name, call.function.name);
+            stored[0].function.arguments.clone()
+        };
+        for valid in [r#"{ "x": 1.0,"a":"\u00e9" }"#, "{}", "[1]", "null"] {
+            assert_eq!(history(valid), valid);
+        }
+        for blank in ["", " \n"] {
+            assert_eq!(history(blank), "{}");
+        }
+        for malformed in [r#"{"content":"open"#, "{} {}", "{\"a\":\"\n\"}"] {
+            assert_eq!(
+                serde_json::from_str::<Value>(&history(malformed)).unwrap(),
+                json!({"_error": "invalid_tool_arguments", "raw": malformed})
+            );
+        }
     }
 
     #[test]
