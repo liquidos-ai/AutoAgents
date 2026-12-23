@@ -1600,6 +1600,56 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn test_run_turn_stream_malformed_tool_arguments_do_not_poison_history() {
+        use crate::tests::MockAgentImpl;
+        let tool_call = ToolCall {
+            id: "call_1".to_string(),
+            call_type: "function".to_string(),
+            function: autoagents_llm::FunctionCall {
+                name: "tool_a".to_string(),
+                arguments: r#"{"content":"unterminated"#.to_string(),
+            },
+        };
+        let llm = Arc::new(ConfigurableLLMProvider {
+            stream_chunks: vec![StreamChunk::ToolUseComplete {
+                index: 0,
+                tool_call,
+            }],
+            ..ConfigurableLLMProvider::default()
+        });
+        let tool = LocalTool::new("tool_a", serde_json::json!({"ok": true}));
+        let context = Arc::new(context_with_memory(llm).with_tools(vec![Box::new(tool)]));
+        let engine = TurnEngine::new(TurnEngineConfig::react(1));
+        let mut turn_state = engine.turn_state(&context);
+        let task = Task::new("prompt");
+        let hooks = MockAgentImpl::new("test", "test");
+
+        let mut stream = engine
+            .run_turn_stream(hooks, &task, context.clone(), &mut turn_state, 0, 1)
+            .await
+            .unwrap();
+        let mut results = Vec::new();
+        while let Some(delta) = stream.next().await {
+            if let TurnDelta::ToolResults(tool_results) = delta.unwrap() {
+                results = tool_results;
+            }
+        }
+        assert_eq!(results.len(), 1);
+        assert!(!results[0].success);
+
+        // The next turn sends exactly these messages to the provider.
+        let stored = recalled_messages(&context).await;
+        let (MessageType::ToolUse(history), MessageType::ToolResult(outcomes)) =
+            (&stored[1].message_type, &stored[2].message_type)
+        else {
+            panic!("expected a tool call followed by its results");
+        };
+        assert_eq!(history[0].id, "call_1");
+        assert!(serde_json::from_str::<Value>(&history[0].function.arguments).is_ok());
+        assert!(outcomes[0].function.arguments.contains("Failed to parse"));
+    }
+
+    #[tokio::test]
     async fn test_run_turn_stream_llm_error_does_not_store_user_message() {
         use crate::tests::MockAgentImpl;
 
