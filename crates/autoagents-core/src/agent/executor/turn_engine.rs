@@ -701,9 +701,10 @@ async fn process_tool_calls_with_hooks<H: AgentHooks>(
     tool_calls: &[ToolCall],
     tx_event: &Option<mpsc::Sender<Event>>,
 ) -> Vec<ToolCallResult> {
-    let mut results = Vec::new();
+    // Memory pairs calls and results by position, including calls skipped by a hook.
+    let mut results = Vec::with_capacity(tool_calls.len());
     for call in tool_calls {
-        if let Some(result) = ToolProcessor::process_single_tool_call_with_hooks(
+        let result = ToolProcessor::process_single_tool_call_with_hooks(
             hooks,
             context,
             submission_id,
@@ -712,9 +713,8 @@ async fn process_tool_calls_with_hooks<H: AgentHooks>(
             tx_event,
         )
         .await
-        {
-            results.push(result);
-        }
+        .unwrap_or_else(|| ToolProcessor::aborted_result(call));
+        results.push(result);
     }
     results
 }

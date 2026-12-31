@@ -11086,7 +11086,7 @@ content
         drop(queued_acquire);
         assert_eq!(scheduler.queued.load(Ordering::Acquire), 0);
 
-        let mut second_queued = Box::pin(scheduler.acquire());
+        let mut second_queued = std::pin::pin!(scheduler.acquire());
         let timed_out =
             tokio::time::timeout(std::time::Duration::from_millis(10), second_queued.as_mut())
                 .await;
