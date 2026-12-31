@@ -144,6 +144,14 @@ impl ToolProcessor {
         }
     }
 
+    pub(super) fn aborted_result(call: &ToolCall) -> ToolCallResult {
+        Self::create_error_result(
+            &call.function.name,
+            &call.function.arguments,
+            "tool call aborted by hook",
+        )
+    }
+
     /// Create an error result for tool execution
     fn create_error_result(tool_name: &str, tool_args: &str, error: &str) -> ToolCallResult {
         ToolCallResult {
@@ -438,6 +446,7 @@ mod tests {
 
     #[derive(Debug)]
     struct AbortHooks {
+        abort_id: &'static str,
         start_calls: Arc<AtomicUsize>,
     }
 
@@ -464,8 +473,12 @@ mod tests {
 
     #[async_trait]
     impl AgentHooks for AbortHooks {
-        async fn on_tool_call(&self, _tool_call: &ToolCall, _ctx: &Context) -> HookOutcome {
-            HookOutcome::Abort
+        async fn on_tool_call(&self, tool_call: &ToolCall, _ctx: &Context) -> HookOutcome {
+            if tool_call.id == self.abort_id {
+                HookOutcome::Abort
+            } else {
+                HookOutcome::Continue
+            }
         }
 
         async fn on_tool_start(&self, _tool_call: &ToolCall, _ctx: &Context) {
@@ -476,6 +489,7 @@ mod tests {
     #[tokio::test]
     async fn test_process_single_tool_call_with_hooks_abort_skips_execution() {
         let hooks = AbortHooks {
+            abort_id: "1",
             start_calls: Arc::new(AtomicUsize::new(0)),
         };
         let llm = Arc::new(MockLLMProvider {});
@@ -495,5 +509,46 @@ mod tests {
 
         assert!(result.is_none());
         assert_eq!(hooks.start_calls.load(Ordering::SeqCst), 0);
+    }
+
+    #[tokio::test]
+    async fn test_aborted_call_preserves_tool_result_ids_in_memory() {
+        use crate::agent::executor::turn_engine::{TurnEngine, TurnEngineConfig};
+        use crate::agent::memory::{MemoryProvider, SlidingWindowMemory};
+        use crate::agent::task::Task;
+        use crate::tests::ConfigurableLLMProvider;
+        use autoagents_llm::chat::MessageType;
+
+        let hooks = AbortHooks {
+            abort_id: "denied",
+            start_calls: Arc::new(AtomicUsize::new(0)),
+        };
+        let mut llm = ConfigurableLLMProvider::default();
+        llm.chat_response.tool_calls = Some(vec![
+            make_tool_call("denied", "tool_a", r#"{"x":1}"#),
+            make_tool_call("allowed", "tool_a", r#"{"x":2}"#),
+        ]);
+        let memory: Box<dyn MemoryProvider> = Box::new(SlidingWindowMemory::new(10));
+        let context = Context::new(Arc::new(llm), None)
+            .with_tools(vec![Box::new(MockTool::new("tool_a"))])
+            .with_memory(Some(Arc::new(tokio::sync::Mutex::new(memory))));
+        let engine = TurnEngine::new(TurnEngineConfig::react(2));
+        let mut state = engine.turn_state(&context);
+        engine
+            .run_turn(&hooks, &Task::new("test"), &context, &mut state, 0, 2)
+            .await
+            .unwrap();
+
+        assert_eq!(hooks.start_calls.load(Ordering::SeqCst), 1);
+        let memory = context.memory().unwrap();
+        let messages = memory.lock().await.recall("", None).await.unwrap();
+        let MessageType::ToolResult(results) = &messages.last().unwrap().message_type else {
+            panic!("expected tool results");
+        };
+        assert_eq!(results.len(), 2, "{results:?}");
+        assert_eq!(results[0].id, "denied");
+        assert!(results[0].function.arguments.contains("aborted by hook"));
+        assert_eq!(results[1].id, "allowed");
+        assert_eq!(results[1].function.arguments, r#"{"ok":true}"#);
     }
 }

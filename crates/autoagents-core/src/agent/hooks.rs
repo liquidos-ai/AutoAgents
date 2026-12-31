@@ -30,7 +30,9 @@ pub trait AgentHooks: AgentDeriveT + Send + Sync {
     async fn on_turn_start(&self, _turn_index: usize, _ctx: &Context) {}
     /// Called when an executor turn is completed, useful for multi-turn Executors like ReAct
     async fn on_turn_complete(&self, _turn_index: usize, _ctx: &Context) {}
-    //. Run the hook before executing the tool_call giving ability to Abort or Continue
+    /// Called before each tool call. Returning `HookOutcome::Abort` skips execution
+    /// and its callbacks. ReAct records a failed result for the skipped call so
+    /// each result in the batch stays paired with its original call ID.
     async fn on_tool_call(&self, _tool_call: &ToolCall, _ctx: &Context) -> HookOutcome {
         HookOutcome::Continue
     }
