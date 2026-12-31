@@ -68,6 +68,132 @@ impl MemoryPolicy {
     }
 }
 
+/// Adapter that applies a memory policy to a concrete memory provider.
+#[derive(Clone)]
+pub struct MemoryAdapter {
+    memory: Option<Arc<Mutex<Box<dyn MemoryProvider>>>>,
+    policy: MemoryPolicy,
+}
+
+impl MemoryAdapter {
+    pub fn new(memory: Option<Arc<Mutex<Box<dyn MemoryProvider>>>>, policy: MemoryPolicy) -> Self {
+        Self { memory, policy }
+    }
+
+    pub fn policy(&self) -> &MemoryPolicy {
+        &self.policy
+    }
+
+    pub fn is_enabled(&self) -> bool {
+        self.memory.is_some()
+    }
+
+    pub async fn recall_messages(&self, task: &Task) -> Vec<ChatMessage> {
+        if !self.policy.recall {
+            return Vec::new();
+        }
+        let Some(memory) = &self.memory else {
+            return Vec::new();
+        };
+        let query = match self.policy.recall_query {
+            RecallQuery::Empty => "",
+            RecallQuery::Prompt => task.prompt.as_str(),
+        };
+        memory
+            .lock()
+            .await
+            .recall(query, self.policy.recall_limit)
+            .await
+            .unwrap_or_default()
+    }
+
+    pub async fn store_user(&self, task: &Task) -> Result<(), LLMError> {
+        if !self.policy.store_user {
+            return Ok(());
+        }
+        let Some(memory) = &self.memory else {
+            return Ok(());
+        };
+        let message = if let Some((mime, data)) = &task.image {
+            ChatMessage {
+                reasoning_content: None,
+                role: ChatRole::User,
+                message_type: MessageType::Image(((*mime).into(), data.clone())),
+                content: task.prompt.clone(),
+            }
+        } else {
+            ChatMessage {
+                reasoning_content: None,
+                role: ChatRole::User,
+                message_type: MessageType::Text,
+                content: task.prompt.clone(),
+            }
+        };
+        memory.lock().await.remember(&message).await
+    }
+
+    pub async fn store_assistant(&self, response: &str) -> Result<(), LLMError> {
+        if !self.policy.store_assistant {
+            return Ok(());
+        }
+        let Some(memory) = &self.memory else {
+            return Ok(());
+        };
+        let message = ChatMessage {
+            reasoning_content: None,
+            role: ChatRole::Assistant,
+            message_type: MessageType::Text,
+            content: response.to_string(),
+        };
+        memory.lock().await.remember(&message).await
+    }
+
+    pub async fn store_tool_interaction(
+        &self,
+        tool_calls: &[ToolCall],
+        tool_results: &[ToolCallResult],
+        response_text: &str,
+    ) -> Result<(), LLMError> {
+        self.store_tool_interaction_with_reasoning(tool_calls, tool_results, response_text, None)
+            .await
+    }
+
+    /// Store tool calls, results, and optional assistant reasoning in memory.
+    pub async fn store_tool_interaction_with_reasoning(
+        &self,
+        tool_calls: &[ToolCall],
+        tool_results: &[ToolCallResult],
+        response_text: &str,
+        reasoning_content: Option<&str>,
+    ) -> Result<(), LLMError> {
+        if !self.policy.store_tool_interactions {
+            return Ok(());
+        }
+        let Some(memory) = &self.memory else {
+            return Ok(());
+        };
+        let result_tool_calls = ToolProcessor::create_result_tool_calls(tool_calls, tool_results);
+        let messages = [
+            ChatMessage {
+                role: ChatRole::Assistant,
+                message_type: MessageType::ToolUse(tool_calls.to_vec()),
+                content: response_text.to_string(),
+                reasoning_content: reasoning_content
+                    .filter(|content| !content.is_empty())
+                    .map(str::to_owned),
+            },
+            ChatMessage {
+                role: ChatRole::Tool,
+                message_type: MessageType::ToolResult(result_tool_calls),
+                content: String::default(),
+                reasoning_content: None,
+            },
+        ];
+
+        memory.lock().await.remember_many(&messages).await
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -402,131 +528,5 @@ mod tests {
         let adapter = MemoryAdapter::new(None, policy);
         assert!(adapter.policy().recall);
         assert!(adapter.policy().store_user);
-    }
-}
-
-/// Adapter that applies a memory policy to a concrete memory provider.
-#[derive(Clone)]
-pub struct MemoryAdapter {
-    memory: Option<Arc<Mutex<Box<dyn MemoryProvider>>>>,
-    policy: MemoryPolicy,
-}
-
-impl MemoryAdapter {
-    pub fn new(memory: Option<Arc<Mutex<Box<dyn MemoryProvider>>>>, policy: MemoryPolicy) -> Self {
-        Self { memory, policy }
-    }
-
-    pub fn policy(&self) -> &MemoryPolicy {
-        &self.policy
-    }
-
-    pub fn is_enabled(&self) -> bool {
-        self.memory.is_some()
-    }
-
-    pub async fn recall_messages(&self, task: &Task) -> Vec<ChatMessage> {
-        if !self.policy.recall {
-            return Vec::new();
-        }
-        let Some(memory) = &self.memory else {
-            return Vec::new();
-        };
-        let query = match self.policy.recall_query {
-            RecallQuery::Empty => "",
-            RecallQuery::Prompt => task.prompt.as_str(),
-        };
-        memory
-            .lock()
-            .await
-            .recall(query, self.policy.recall_limit)
-            .await
-            .unwrap_or_default()
-    }
-
-    pub async fn store_user(&self, task: &Task) -> Result<(), LLMError> {
-        if !self.policy.store_user {
-            return Ok(());
-        }
-        let Some(memory) = &self.memory else {
-            return Ok(());
-        };
-        let message = if let Some((mime, data)) = &task.image {
-            ChatMessage {
-                reasoning_content: None,
-                role: ChatRole::User,
-                message_type: MessageType::Image(((*mime).into(), data.clone())),
-                content: task.prompt.clone(),
-            }
-        } else {
-            ChatMessage {
-                reasoning_content: None,
-                role: ChatRole::User,
-                message_type: MessageType::Text,
-                content: task.prompt.clone(),
-            }
-        };
-        memory.lock().await.remember(&message).await
-    }
-
-    pub async fn store_assistant(&self, response: &str) -> Result<(), LLMError> {
-        if !self.policy.store_assistant {
-            return Ok(());
-        }
-        let Some(memory) = &self.memory else {
-            return Ok(());
-        };
-        let message = ChatMessage {
-            reasoning_content: None,
-            role: ChatRole::Assistant,
-            message_type: MessageType::Text,
-            content: response.to_string(),
-        };
-        memory.lock().await.remember(&message).await
-    }
-
-    pub async fn store_tool_interaction(
-        &self,
-        tool_calls: &[ToolCall],
-        tool_results: &[ToolCallResult],
-        response_text: &str,
-    ) -> Result<(), LLMError> {
-        self.store_tool_interaction_with_reasoning(tool_calls, tool_results, response_text, None)
-            .await
-    }
-
-    /// Store tool calls, results, and optional assistant reasoning in memory.
-    pub async fn store_tool_interaction_with_reasoning(
-        &self,
-        tool_calls: &[ToolCall],
-        tool_results: &[ToolCallResult],
-        response_text: &str,
-        reasoning_content: Option<&str>,
-    ) -> Result<(), LLMError> {
-        if !self.policy.store_tool_interactions {
-            return Ok(());
-        }
-        let Some(memory) = &self.memory else {
-            return Ok(());
-        };
-        let result_tool_calls = ToolProcessor::create_result_tool_calls(tool_calls, tool_results);
-        let messages = [
-            ChatMessage {
-                role: ChatRole::Assistant,
-                message_type: MessageType::ToolUse(tool_calls.to_vec()),
-                content: response_text.to_string(),
-                reasoning_content: reasoning_content
-                    .filter(|content| !content.is_empty())
-                    .map(str::to_owned),
-            },
-            ChatMessage {
-                role: ChatRole::Tool,
-                message_type: MessageType::ToolResult(result_tool_calls),
-                content: String::default(),
-                reasoning_content: None,
-            },
-        ];
-
-        memory.lock().await.remember_many(&messages).await
     }
 }
